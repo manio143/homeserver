@@ -22,6 +22,10 @@ while :; do
   sleep 5
 done
 
+hdd_mounted() {
+  mountpoint -q /mnt/media 2>/dev/null && [ -d "$TOPDIR" ]
+}
+
 # recollindex with no mode flag indexes everything incrementally
 # (and purges docs for deleted files). -k retries previously failed
 # files, e.g. after adding a handler (unrtf, exiftool, mutagen).
@@ -33,5 +37,21 @@ else
   echo "Initial index: recollindex -c $CONFDIR"
   recollindex -c "$CONFDIR"
 fi
+
+# Keep the index fresh without restarts: reindex every 15 minutes.
+# Guarded by hdd_mounted() — indexing an unmounted (empty) tree
+# would purge the whole index.
+(
+  while sleep 900; do
+    if hdd_mounted; then
+      echo "Periodic reindex: recollindex -c $CONFDIR -k"
+      recollindex -c "$CONFDIR" -k || echo "Periodic reindex failed (rc=$?)" >&2
+    else
+      echo "Periodic reindex skipped: HDD not mounted"
+    fi
+  done
+) &
+
+echo "Periodic reindex loop started (every 15 min)"
 
 exec python3 "$WEBUI_DIR/webui-standalone.py" -a 0.0.0.0 -p 8080 -c "$CONFDIR"
