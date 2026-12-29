@@ -38,8 +38,10 @@ first child-path access.)
 
 ## Stage 3 — Recoll + recoll-webui + FileBrowser Quantum
 
-1. Build/pin the Recoll image (D3); read-only documents mount;
-   index on SSD; smoke-test `recoll-webui /json` with `curl`.
+1. [~] Build/pin the Recoll image (D3): `recoll/` (Debian bookworm
+   slim, recoll 1.34.3-1, recoll-webui commit 3c33e601, checksum
+   pinned); parent bind ro,rslave; index on SSD; mount-guard
+   entrypoint. Deploy pending (ZIM download in progress).
 2. Test indexing PDFs, office docs, text, HTML; incremental re-index
    (guarded by `mountpoint`).
 3. Deploy Quantum on `files.<domain>`, read-write documents mount,

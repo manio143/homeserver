@@ -1,20 +1,11 @@
-# Offline library — single Coolify "Docker Compose" resource (D1).
-# Domains are set per service in the Coolify UI (wiki., search.,
-# files.); no Traefik labels / host ports here.
-# HDD content: containers bind the parent /mnt with rslave so the
-# autofs mount at /mnt/media triggers and propagates (D14).
-services:
-  kiwix:
-    image: ghcr.io/kiwix/kiwix-serve:4.0.0
-    container_name: offline-library-kiwix
-    command: ['/mnt/media/zim']
-    restart: unless-stopped
-    expose:
-      - "8080"
-    volumes:
-      - /mnt:/mnt:ro,rslave
-    networks:
-      - library
+# Offline library — single Coolify "Docker Compose" resource.
+# One file per service under <service>/docker-compose.yml, pulled in
+# here so Coolify still gets one deploy and one shared `library`
+# network. Domains are set per service in the Coolify UI; no Traefik
+# labels or host ports anywhere.
+include:
+  - ./kiwix/docker-compose.yml
+  - ./recoll/docker-compose.yml
 
 networks:
   library:

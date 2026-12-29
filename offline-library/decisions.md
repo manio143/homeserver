@@ -155,3 +155,13 @@ in all three languages, medicine (en/uk), LibreTexts, PhET,
 freeCodeCamp, Gutenberg PL, Poland map. No Wikidata ZIM exists.
 Cut list if disk pressure: en Wiktionary first, then LibreTexts.
 Download via `kiwix-zim-download.sh` (resumable, skips existing).
+
+## D17 — One compose file per service, root `include:` (amends D1)
+
+Owner decision 2026-12-29: services live in their own files
+(`kiwix/docker-compose.yml`, `recoll/docker-compose.yml`, …) so
+stages are independently reviewable. The root
+`docker-compose.yml` `include:`s them and defines the shared
+`library` network, so Coolify still has a single Compose resource
+and a single deploy. Build contexts are relative to each service
+file. Do not revert to one monolithic compose file.

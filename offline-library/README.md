@@ -24,7 +24,9 @@ deploy pending.
 | [`decisions.md`](decisions.md) | Decision log: what was decided, why, and what was rejected. |
 | [`architecture.md`](architecture.md) | Revised architecture, storage layout, components, auth/token flows. |
 | [`stages.md`](stages.md) | Build stages in order, with acceptance checks and open questions. |
-| [`docker-compose.yml`](docker-compose.yml) | Single Coolify Compose resource for the whole stack (services added per stage). |
+| [`docker-compose.yml`](docker-compose.yml) | Root Coolify Compose resource: `include:`s one file per service and defines the shared `library` network. |
+| [`kiwix/docker-compose.yml`](kiwix/docker-compose.yml) | Kiwix service. |
+| [`recoll/`](recoll/) | Recoll + recoll-webui: `Dockerfile`, `entrypoint.sh`, `recoll.conf`, `docker-compose.yml`. |
 | [`research-notes.md`](research-notes.md) | Evidence gathered during validation (images, engine configs, APIs). Dated; re-verify pins before deploying. |
 
 ## Stage 2 runbook (Kiwix)
@@ -45,7 +47,8 @@ Filenames age out monthly — if a URL 404s, re-pick from the
 `wikipedia_en_all_maxi` (121 GiB) or CrashCourse (23 GiB) on top.
 
 Deploy in Coolify: Docker Compose resource pointing at this repo's
-`docker-compose.yml`, domain `wiki.<domain>` on the `kiwix` service.
+root `docker-compose.yml` (which `include:`s `kiwix/` and
+`recoll/`), domain `wiki.<domain>` on the `kiwix` service.
 kiwix-serve scans `/mnt/media/zim` **once at startup** — restart the
 container after adding/removing ZIMs.
 
@@ -58,6 +61,38 @@ curl -s 'https://wiki.<domain>/search?pattern=w%C3%B3dka&books.filter.lang=pol&f
 curl -s 'https://wiki.<domain>/search?pattern=%D0%B2%D1%96%D0%B4%D0%BA%D1%80%D0%B0&books.filter.lang=ukr&format=xml' | head -40
 docker restart offline-library-kiwix   # autofs re-trigger check
 ```
+
+## Stage 3 runbook (Recoll)
+
+Host setup once:
+
+```sh
+sudo mkdir -p /mnt/media/documents/{emergency,health,family,education,reference,websites}
+sudo chown -R manio:manio /mnt/media/documents
+mkdir -p /home/manio/offline-library/state/indexes/recoll
+```
+
+Deploy in Coolify (same root `docker-compose.yml`; it now
+`include:`s `recoll/`). No domain — recoll-webui is internal-only.
+On first start the entrypoint indexes `/mnt/media/documents`
+(guarded: fails loudly if the HDD isn't mounted) and then serves
+`/json` on the `library` network. Later restarts update the index
+incrementally.
+
+Verify with a unique token in a test file (`ZQXJ7`):
+
+```sh
+docker logs -f offline-library-recoll
+printf 'ZQXJ7 test\n' > /mnt/media/documents/reference/test.txt
+# add a PDF, .docx, .odt and .html containing ZQXJ7, then:
+docker restart offline-library-recoll
+docker exec offline-library-kiwix curl -s \
+  'http://recoll-webui:8080/json?query=ZQXJ7&page=1&highlight=0' | head -c 600
+du -sh /home/manio/offline-library/state/indexes/recoll
+```
+
+Pass: hits for all test formats. Debug: `docker exec -u 0
+offline-library-recoll recoll -c /etc/recoll -d`.
 
 ## Ground rules
 

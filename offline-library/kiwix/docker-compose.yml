@@ -1,0 +1,14 @@
+# Kiwix — offline ZIM archives. Domain set in Coolify UI (wiki.<domain>).
+# HDD content via parent bind /mnt with rslave so autofs triggers (D14).
+services:
+  kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:4.0.0
+    container_name: offline-library-kiwix
+    command: ['/mnt/media/zim']
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - /mnt:/mnt:ro,rslave
+    networks:
+      - library
