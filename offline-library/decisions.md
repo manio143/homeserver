@@ -194,3 +194,14 @@ old single resource: create `library` first, deploy Kiwix as its
 own resource (brief stop/deploy swap — fixed `container_name`
 prevents co-running), then Recoll, then Quantum; delete the old
 resource last and confirm `library` survives.
+
+## D19 — Recoll indexes whole /mnt/media minus zim/ (owner decision, 2026-12-29)
+
+`topdirs = /mnt/media` with `skippedPaths = /mnt/media/zim`
+(full tree prune: no content, filename, or md5). Films/Renata are
+searchable — accepted by owner. Also fixed pre-deploy bugs found
+while verifying: `recoll.conf` used non-existent directives
+(`stemming`, `ignore`, `datadir`) — now `indexstemminglanguages`,
+`skippedNames`, `dbdir`; entrypoint called the GUI binary with
+invented flags (`recoll -i/-U`) — now `recollindex [-k]`; added
+`unrtf`, `libimage-exiftool-perl`, `python3-mutagen` handlers.

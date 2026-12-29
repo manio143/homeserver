@@ -12,6 +12,7 @@ ARG WEBUI_SHA256=e9393d25304eadaf5c710cc53d6bc44b003147a49a20aa93d7c33caf9b0c7f8
 RUN apt-get update && apt-get install -y --no-install-recommends \
       recoll=1.34.3-1 recollcmd=1.34.3-1 python3-recoll=1.34.3-1 \
       python3-waitress=2.1.2-2 poppler-utils antiword odt2txt unzip file \
+      unrtf libimage-exiftool-perl python3-mutagen \
       ca-certificates curl util-linux \
  && rm -rf /var/lib/apt/lists/*
 

@@ -82,6 +82,11 @@ sudo chown -R manio:manio /mnt/media/documents
 mkdir -p /home/manio/offline-library/state/indexes/recoll
 ```
 
+Index scope: whole `/mnt/media` except `zim/` (excluded via
+`skippedPaths` in `recoll.conf` — no content, filename, or md5).
+Everything else is searchable, including Films and Renata —
+owner decision, 2026-12-29.
+
 Deploy in Coolify: its own Docker Compose resource pointing at
 `recoll/docker-compose.yml`. No domain — recoll-webui is
 internal-only.

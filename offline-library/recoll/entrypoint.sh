@@ -22,13 +22,16 @@ while :; do
   sleep 5
 done
 
-# First run builds the index; later restarts update incrementally.
+# recollindex with no mode flag indexes everything incrementally
+# (and purges docs for deleted files). -k retries previously failed
+# files, e.g. after adding a handler (unrtf, exiftool, mutagen).
+# First run: bare. Later restarts: -k so handler gaps get retried.
 if [ -n "$(ls -A "$DATADIR" 2>/dev/null || true)" ]; then
-  echo "Incremental update: recoll -c $CONFDIR -U"
-  recoll -c "$CONFDIR" -U
+  echo "Incremental update: recollindex -c $CONFDIR -k"
+  recollindex -c "$CONFDIR" -k
 else
-  echo "Initial index: recoll -c $CONFDIR -i"
-  recoll -c "$CONFDIR" -i
+  echo "Initial index: recollindex -c $CONFDIR"
+  recollindex -c "$CONFDIR"
 fi
 
 exec python3 "$WEBUI_DIR/webui-standalone.py" -a 0.0.0.0 -p 8080 -c "$CONFDIR"
