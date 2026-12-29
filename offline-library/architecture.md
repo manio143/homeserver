@@ -17,7 +17,7 @@ Supersedes the diagram in `plan-original.md` where it differs.
               │         │          engine    │
               │    Recoll         later)     │
               │         │                    │
-              └─────────┴──── /data/library ─┘   (HDD, read-only for
+              └─────────┴──── /mnt/media ─┘     (HDD, read-only for
                                                   Kiwix/Recoll, RW for Quantum)
 
                        MacBook agent
@@ -34,8 +34,8 @@ Supersedes the diagram in `plan-original.md` where it differs.
 
 | Component | Image / source | Role |
 |---|---|---|
-| Kiwix | `ghcr.io/kiwix/kiwix-serve` (pinned) | Serves ZIM archives; own full-text search. Directly usable without anything else. |
-| Recoll + recoll-webui | Custom Debian image built from this repo (D3) | Full-text index of `/data/library/documents`; `recoll-webui` exposes `/json` for SearXNG. |
+| Kiwix | `ghcr.io/kiwix/kiwix-serve` (pinned) | Serves ZIM archives from `/mnt/media/zim`; own full-text search. Directly usable without anything else. |
+| Recoll + recoll-webui | Custom Debian image built from this repo (D3) | Full-text index of `/mnt/media/documents`; `recoll-webui` exposes `/json` for SearXNG. |
 | SearXNG | `searxng/searxng` (pinned) | Aggregates Recoll (built-in engine); JSON API for the MCP gateway. No login — protected by Coolify/Authentik proxy auth, LAN-facing. |
 | FileBrowser Quantum | `gtstef/filebrowser` (pinned) | Authenticated browse/upload UI over the documents tree. OIDC via Authentik. Filename search only — full-text is Recoll's job. |
 | MCP gateway | To build (Stage 6) | Stateless `search` / `fetch` / `list_sources`. Holds the service-user Quantum token. |
@@ -47,26 +47,27 @@ No vector database, crawler, or central ingestion pipeline in v1.
 ## Storage layout
 
 ```text
-/data/                              (external HDD, auto-mount)
-  library/
-    zim/                            Kiwix (read-only mount)
-    documents/                      Recoll (read-only), Quantum (read-write)
-      emergency/ health/ family/ education/ reference/
-    websites/                       Saved pages, indexed by Recoll
-    maps/                           OSM extracts
-    media/                          Family media (Jellyfin later)
-    software/                       Installers, tech resources
-  backups/
-    configs/                        Config copies (also in this repo / Coolify)
+/mnt/media/                         (2 TB Maxtor ext4, autofs on demand — D14)
+  zim/                              Kiwix (read-only)
+  documents/                        Recoll (read-only), Quantum (read-write)
+    emergency/ health/ family/ education/ reference/
+  websites/                         Saved pages, indexed by Recoll
+  maps/                             OSM extracts
+  software/                         Installers, tech resources
+  Films/ Renata/ Backupy/ ...       Pre-existing family files (untouched)
 
-/internal/  (SSD — exact path TBD in Stage 1)
+/home/manio/offline-library/state/   (SSD, 278 GB free)
   indexes/recoll/                   Recoll index (rebuildable, not backed up)
   filebrowser/config/               Quantum config / user DB
   app-config/                       SearXNG settings, etc.
 ```
 
-Original plan put indexes under `/data/indexes`; moved to SSD per D6.
-Content folders remain the source of truth; indexes are disposable.
+Quantum's root is the whole `/mnt/media` (browse/upload everything);
+Kiwix and Recoll mount subfolders under it. Containers bind the
+parent `/mnt` with `bind-propagation: rslave` so autofs mounts
+trigger and propagate (D14). Original plan put indexes under the
+HDD; moved to SSD per D6. Content folders remain the source of
+truth; indexes are disposable.
 
 ## Auth and tokens
 
@@ -82,7 +83,8 @@ Content folders remain the source of truth; indexes are disposable.
 ## Failure principles
 
 - Kiwix, Recoll, and Quantum each work without the others.
-- HDD unmounted: containers see empty/stale mounts; indexes and DBs on
+- HDD unmounted: autofs mounts on first child-path access inside a
+  container (D14); idle timeout expires it again. Indexes and DBs on
   SSD stay intact. Recoll re-index is `mountpoint`-guarded.
 - Backups: compose/configs (this repo + Coolify), important documents,
   family media off-device. Recoll index and Quantum previews are

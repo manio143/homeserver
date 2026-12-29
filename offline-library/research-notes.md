@@ -7,7 +7,7 @@ and endpoints before deploying; versions move.
 
 | Component | Finding |
 |---|---|
-| Kiwix | Official GHCR image, actively developed: `ghcr.io/kiwix/kiwix-serve` (pin e.g. `:3.1.2` per upstream docker README). Compose: `command: ['*.zim']`, mount `/data/library/zim:/data:ro`. |
+| Kiwix | Official GHCR image (built from `kiwix/kiwix-tools`): pin `:4.0.0` (verified 2026-12-29, digest `sha256:7fb50a2b…`). Compose: `command: ['/mnt/media/zim']` (directory scan once at startup, no glob), bind `/mnt:/mnt:ro,rslave`, `expose: 8080`. |
 | SearXNG | Official `searxng/searxng`, rebuilt daily; date+sha tags exist — pin those. |
 | Recoll | **No official image.** Upstream `recoll-webui` (framagit `medoc92/recollwebui`) ships as Python code only. Third-party images stale (2016–2024). Build Debian image: `apt install recoll python3-recoll python3-waitress`, run `webui-standalone.py`. |
 | FileBrowser Quantum | `gtstef/filebrowser` (fork by gtsteffaniak), ~102 MB, active. Upstream `filebrowser/filebrowser` **archived 2026-09-01**, no OIDC. Quantum has OIDC + API tokens. |

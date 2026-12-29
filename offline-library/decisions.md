@@ -108,3 +108,37 @@ Coolify is already set up with a domain per webservice. One subdomain
 per service (`wiki.`, `search.`, `files.`, …) to keep Authentik session
 cookies and OIDC callbacks clean. No hand-written Traefik labels;
 no host ports published.
+
+## D14 — HDD: keep autofs, bind the parent with `rslave` (supersedes D7's mount-ordering approach)
+
+Verified on the server 2026-12-29: HDD is a 2 TB Maxtor, ext4,
+UUID `55bbb93e-d34d-494f-be3d-98c764867c30`, already 58% full
+(736 GB free). It is mounted on demand by autofs at `/mnt/media`
+(`/etc/auto.mnt`, timeout 60s) and is NOT in `fstab`. A persistent
+`fstab` mount was rejected after the owner recalled boot-blocked
+incidents when unplugging; `nofail` + a udev `SYSTEMD_WANTS`
+auto-remount + container-restart recovery service was designed as
+the fallback but not adopted.
+
+Instead, containers bind-mount the **parent** `/mnt` (not
+`/mnt/media`) with `bind-propagation: rslave`. `/mnt` is already
+`shared` (it is the autofs master mount), so no `make-rshared` is
+needed. Verified with a throwaway container: accessing a child path
+(`/mnt/media/Films`) from inside triggered the host autofs mount,
+the ext4 mount propagated into the container (`/proc/self/mounts`
+inside showed `/dev/sda1 /mnt/media`), and after the 60s idle
+timeout the mount expired on both host and container. Caveats:
+bare `ls /mnt/media` may not trigger (child lookup needed); expiry
+is an attempt — open handles / active scans keep it mounted;
+container paths must be under `/mnt/media/...` (Quantum root is
+`/mnt/media`, Kiwix/Recoll roots are subfolders under it).
+
+## D15 — Backups deferred (owner decision, 2026-12-29)
+
+No second backup target exists yet. Configs live in this repo +
+Coolify env (source of truth); ZIMs are re-downloadable and the
+Recoll index is rebuildable, so the at-risk data today is minimal
+(only `zim/` exists on the HDD, and it is re-downloadable). Accept
+the risk until a second drive / off-site target is available; do
+not build backup automation before then. Revisit before collecting
+irreplaceable documents.

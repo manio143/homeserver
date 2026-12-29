@@ -1,25 +1,35 @@
 # Stages
 
 In order. Each stage must pass its checks before the next depends on it.
-Status updated 2026-12-29: **Stage 1 not started.**
+Status updated 2026-12-29: **Stage 1 in progress** — HDD is a 2 TB
+Maxtor ext4, autofs at `/mnt/media`, parent-bind + `rslave`
+verified (D14). Remaining: create layout, record SSD path, backup
+strategy.
 
 ## Stage 1 — Storage and mount verification
 
-1. Confirm HDD mount point, filesystem, and that it mounts before
-   `docker.service` (fstab/systemd ordering). Record the SSD path for
-   indexes/configs.
-2. Create the `/data/library/*` layout (see `architecture.md`).
-3. Establish backup strategy before collecting large data.
-4. Decide/recall: does the mount survive a reboot? Document the
-   `mountpoint` guard for Recoll.
+1. [x] Confirm HDD: 2 TB Maxtor, ext4, UUID `55bbb93e-...`, 736 GB
+   free. Mount is autofs on demand (D14) — no fstab, no Docker
+   ordering needed; parent-bind + `rslave` verified with a throwaway
+   container (trigger + propagation + idle expiry on both sides).
+2. [~] Create the `/mnt/media/{zim,documents,websites,maps,software}`
+   layout (see `architecture.md`). Only `zim/` created so far (owner
+   decision); remaining folders as services land.
+3. [~] Backups deferred — no second target yet (D15). Revisit
+   before collecting irreplaceable documents.
+4. [x] SSD path recorded: `/home/manio/offline-library/state/`
+   (uid 1000, /home has 278 GB free).
 
-*Acceptance:* mount survives reboot with Docker started after it;
-layout exists; SSD paths recorded.
+*Acceptance:* layout exists; SSD paths recorded; backup strategy
+written down. (Reboot test no longer applies — autofs mounts on
+first child-path access.)
 
 ## Stage 2 — Kiwix
 
-1. Deploy `kiwix-serve` via Coolify compose from this repo; read-only
-   mount of `/data/library/zim`; pin image tag.
+1. [~] Deploy `kiwix-serve` via Coolify compose from this repo;
+   `ghcr.io/kiwix/kiwix-serve:4.0.0` pinned in `docker-compose.yml`;
+   bind `/mnt` ro,rslave, command `['/mnt/media/zim']`. Domain
+   `wiki.<domain>` set in Coolify UI.
 2. Add 1–2 small test ZIMs; verify browsing **and** full-text search
    (XML search endpoint, not just browsing) per ZIM.
 3. Confirm chosen ZIMs include full-text (Xapian) indexes.
