@@ -142,3 +142,16 @@ Recoll index is rebuildable, so the at-risk data today is minimal
 the risk until a second drive / off-site target is available; do
 not build backup automation before then. Revisit before collecting
 irreplaceable documents.
+
+## D16 — ZIM suite: comprehensive, en/pl/uk (owner decision, 2026-12-29)
+
+29 files, ~128 GiB, researched live against
+`lb.download.kiwix.org` (sizes HEAD-verified). Ukrainian code is
+`uk`, not `ua`. Flagships: `wikipedia_en_all_nopic` (49.07 GiB),
+`wikipedia_pl_all_maxi` (17.81 GiB), `wikipedia_uk_all_maxi`
+(26.22 GiB) — all full-text; `mini` editions excluded (no full-text
+index). Plus Wiktionary/Wikisource/Wikiquote/Wikibooks/Wikivoyage
+in all three languages, medicine (en/uk), LibreTexts, PhET,
+freeCodeCamp, Gutenberg PL, Poland map. No Wikidata ZIM exists.
+Cut list if disk pressure: en Wiktionary first, then LibreTexts.
+Download via `kiwix-zim-download.sh` (resumable, skips existing).

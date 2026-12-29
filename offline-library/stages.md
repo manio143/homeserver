@@ -26,10 +26,10 @@ first child-path access.)
 
 ## Stage 2 — Kiwix
 
-1. [~] Deploy `kiwix-serve` via Coolify compose from this repo;
+1. [x] Deploy `kiwix-serve` via Coolify compose from this repo;
    `ghcr.io/kiwix/kiwix-serve:4.0.0` pinned in `docker-compose.yml`;
    bind `/mnt` ro,rslave, command `['/mnt/media/zim']`. Domain
-   `wiki.<domain>` set in Coolify UI.
+   `wiki.<domain>` set in Coolify UI. **Verified working 2026-12-29.**
 2. Add 1–2 small test ZIMs; verify browsing **and** full-text search
    (XML search endpoint, not just browsing) per ZIM.
 3. Confirm chosen ZIMs include full-text (Xapian) indexes.

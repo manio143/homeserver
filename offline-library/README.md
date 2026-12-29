@@ -29,15 +29,20 @@ deploy pending.
 
 ## Stage 2 runbook (Kiwix)
 
-Download small test ZIMs (filenames age out — re-pick from the
-directory listing if a URL 404s):
+ZIM suite (en/pl/uk, ~128 GiB, 29 files — D16). Remove the two
+test minis first, then run the resumable script (re-running skips
+finished files and resumes partials):
 
 ```sh
-cd /mnt/media/zim
-curl -fL -O https://download.kiwix.org/zim/wikipedia/wikipedia_en_chemistry_mini_2026-10.zim
-curl -fL -O https://download.kiwix.org/zim/wikipedia/wikipedia_pl_top_mini_2026-10.zim
-ls -lh
+rm -f /mnt/media/zim/wikipedia_en_chemistry_mini_*.zim \
+      /mnt/media/zim/wikipedia_pl_top_mini_*.zim
+./kiwix-zim-download.sh        # targets /mnt/media/zim by default
+du -sh /mnt/media/zim          # expect ~128 GiB, 29 files
 ```
+
+Filenames age out monthly — if a URL 404s, re-pick from the
+`lb.download.kiwix.org/zim/<category>/` listing. Never add
+`wikipedia_en_all_maxi` (121 GiB) or CrashCourse (23 GiB) on top.
 
 Deploy in Coolify: Docker Compose resource pointing at this repo's
 `docker-compose.yml`, domain `wiki.<domain>` on the `kiwix` service.
@@ -50,6 +55,7 @@ Verify (full-text search proves the ZIM has a Xapian index):
 docker logs offline-library-kiwix
 curl -s 'https://wiki.<domain>/search?pattern=chemistry&books.filter.lang=eng&format=xml' | head -40
 curl -s 'https://wiki.<domain>/search?pattern=w%C3%B3dka&books.filter.lang=pol&format=xml' | head -40
+curl -s 'https://wiki.<domain>/search?pattern=%D0%B2%D1%96%D0%B4%D0%BA%D1%80%D0%B0&books.filter.lang=ukr&format=xml' | head -40
 docker restart offline-library-kiwix   # autofs re-trigger check
 ```
 
