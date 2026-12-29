@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Kiwix ZIM suite — en / pl / uk (uk, NOT ua). Verified against
 # https://lb.download.kiwix.org/zim/*/ listings, 2026-12-29.
-# Resumable (curl -C -). Re-running skips files that already exist and
-# resumes partials. Budget: 128.0 GiB total. Do NOT add wikipedia_en_all_maxi
-# (121 GiB) or crashcourse_en_all (23 GiB) on top of this list.
+# Resumable (curl -C -). Re-running skips only files whose local size
+# matches the server Content-Length; partials are resumed, never
+# mistaken for complete. Budget: 128.0 GiB total. Do NOT add
+# wikipedia_en_all_maxi (121 GiB) or crashcourse_en_all (23 GiB)
+# on top of this list.
 set -euo pipefail
 DEST="${1:-/mnt/media/zim}"
 mkdir -p "$DEST"
@@ -47,10 +49,25 @@ FILES=(
 
 for entry in "${FILES[@]}"; do
   cat="${entry%% *}"; file="${entry#* }"
-  if [ -s "$file" ]; then echo "SKIP (exists): $file"; continue; fi
+  url="$BASE/$cat/$file"
+  expected=""
+  if [ -f "$file" ]; then
+    # Only skip a complete file: local size must equal Content-Length.
+    expected=$(curl -sIL "$url" | grep -i '^content-length:' | tail -1 \
+               | tr -d '\r' | awk '{print $2}')
+    if [ -n "$expected" ] && [ "$(stat -c%s "$file")" = "$expected" ]; then
+      echo "SKIP (complete): $file"; continue
+    fi
+    echo "RESUME (incomplete): $file (local $(stat -c%s "$file") bytes, expected ${expected:-unknown})"
+  fi
   echo "==> $cat/$file"
-  curl -L --fail --retry 5 --retry-delay 10 -C - -o "$file" \
-       "$BASE/$cat/$file"
+  if curl -L --fail --retry 5 --retry-delay 10 -C - -o "$file" "$url"; then
+    :
+  elif [ -n "$expected" ] && [ "$(stat -c%s "$file")" = "$expected" ]; then
+    echo "OK (already complete, server returned 416): $file"
+  else
+    echo "FAILED: $file — re-run the script to resume" >&2; exit 1
+  fi
 done
 
 echo "== done =="
