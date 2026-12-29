@@ -5,10 +5,20 @@ offline reference (Kiwix/ZIMs), searchable personal documents (Recoll),
 unified search (SearXNG), an authenticated file interface, and later an
 MCP gateway for an AI agent on the MacBook.
 
-Deployed via **Coolify** from this repo. A 2 TB external HDD,
-autofs-mounted on demand at `/mnt/media`, holds content; the internal
-SSD (`/home/manio/offline-library/state/`) holds configs, indexes,
-and databases.
+Deployed via **Coolify** from this repo as **one resource per
+service**, each in its own `<service>/docker-compose.yml`, sharing
+a host-created external Docker network named `library` (inter-service
+traffic only — Coolify adds its own per-resource network for
+Traefik). Stopping one service affects none of the others. Create
+the network once on the host:
+
+```sh
+docker network create --attachable --driver bridge library
+```
+
+A 2 TB external HDD, autofs-mounted on demand at `/mnt/media`,
+holds content; the internal SSD (`/home/manio/offline-library/state/`)
+holds configs, indexes, and databases.
 
 ## Status (2026-12-29)
 
@@ -24,9 +34,9 @@ deploy pending.
 | [`decisions.md`](decisions.md) | Decision log: what was decided, why, and what was rejected. |
 | [`architecture.md`](architecture.md) | Revised architecture, storage layout, components, auth/token flows. |
 | [`stages.md`](stages.md) | Build stages in order, with acceptance checks and open questions. |
-| [`docker-compose.yml`](docker-compose.yml) | Root Coolify Compose resource: `include:`s one file per service and defines the shared `library` network. |
-| [`kiwix/docker-compose.yml`](kiwix/docker-compose.yml) | Kiwix service. |
-| [`recoll/`](recoll/) | Recoll + recoll-webui: `Dockerfile`, `entrypoint.sh`, `recoll.conf`, `docker-compose.yml`. |
+| [`kiwix/docker-compose.yml`](kiwix/docker-compose.yml) | Kiwix service (own Coolify resource). |
+| [`recoll/`](recoll/) | Recoll + recoll-webui: `Dockerfile`, `entrypoint.sh`, `recoll.conf`, `docker-compose.yml` (own Coolify resource). |
+| [`quantum/`](quantum/) | FileBrowser Quantum: `docker-compose.yml` + `config.yaml` template (own Coolify resource). |
 | [`research-notes.md`](research-notes.md) | Evidence gathered during validation (images, engine configs, APIs). Dated; re-verify pins before deploying. |
 
 ## Stage 2 runbook (Kiwix)
@@ -46,9 +56,9 @@ Filenames age out monthly — if a URL 404s, re-pick from the
 `lb.download.kiwix.org/zim/<category>/` listing. Never add
 `wikipedia_en_all_maxi` (121 GiB) or CrashCourse (23 GiB) on top.
 
-Deploy in Coolify: Docker Compose resource pointing at this repo's
-root `docker-compose.yml` (which `include:`s `kiwix/` and
-`recoll/`), domain `wiki.<domain>` on the `kiwix` service.
+Deploy in Coolify: its own Docker Compose resource pointing at
+`kiwix/docker-compose.yml`, domain `wiki.<domain>` on the `kiwix`
+service (Coolify needs `:8080` in the domain value for non-80 ports).
 kiwix-serve scans `/mnt/media/zim` **once at startup** — restart the
 container after adding/removing ZIMs.
 
@@ -72,8 +82,9 @@ sudo chown -R manio:manio /mnt/media/documents
 mkdir -p /home/manio/offline-library/state/indexes/recoll
 ```
 
-Deploy in Coolify (same root `docker-compose.yml`; it now
-`include:`s `recoll/`). No domain — recoll-webui is internal-only.
+Deploy in Coolify: its own Docker Compose resource pointing at
+`recoll/docker-compose.yml`. No domain — recoll-webui is
+internal-only.
 On first start the entrypoint indexes `/mnt/media/documents`
 (guarded: fails loudly if the HDD isn't mounted) and then serves
 `/json` on the `library` network. Later restarts update the index

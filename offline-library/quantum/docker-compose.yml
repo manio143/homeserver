@@ -1,0 +1,29 @@
+# FileBrowser Quantum — authenticated file interface (files.<domain>).
+# Separate Coolify resource; shared external `library` network only.
+# Config/DB on SSD; HDD via parent bind /mnt (rw, rslave) so autofs
+# triggers on access — Quantum's root is /mnt/media inside the container.
+services:
+  quantum:
+    container_name: offline-library-quantum
+    image: gtstef/filebrowser:2.1.1-stable@sha256:a4b5a66f29307f288f38e418a0bf0ed0bd28b47f0993131339d84de07550022b
+    expose:
+      - "80"
+    environment:
+      FILEBROWSER_CONFIG: /home/filebrowser/data/config.yaml
+      FILEBROWSER_DATABASE_PATH: /home/filebrowser/data/database.sqlite
+      # Set in this resource's Coolify Environment tab — never in the repo.
+      FILEBROWSER_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID}
+      FILEBROWSER_OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+    volumes:
+      - /home/manio/offline-library/state/filebrowser:/home/filebrowser/data:rw
+      - /mnt:/mnt:rw,rslave
+    restart: unless-stopped
+    networks:
+      - library
+
+# Shared external network, created once on the host:
+#   docker network create --attachable --driver bridge library
+networks:
+  library:
+    external: true
+    name: library

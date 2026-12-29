@@ -158,6 +158,10 @@ Download via `kiwix-zim-download.sh` (resumable, skips existing).
 
 ## D17 — One compose file per service, root `include:` (amends D1)
 
+**Superseded by D18** — `include:` still deploys as one unit, so
+the split below was kept but the root file removed in favour of
+independent Coolify resources on a shared external network.
+
 Owner decision 2026-12-29: services live in their own files
 (`kiwix/docker-compose.yml`, `recoll/docker-compose.yml`, …) so
 stages are independently reviewable. The root
@@ -165,3 +169,28 @@ stages are independently reviewable. The root
 `library` network, so Coolify still has a single Compose resource
 and a single deploy. Build contexts are relative to each service
 file. Do not revert to one monolithic compose file.
+
+## D18 — Separate Coolify resources, shared external `library` network (owner decision, 2026-12-29)
+
+Each service is its own Coolify Docker Compose resource pointing at
+its own `offline-library/<service>/docker-compose.yml`. All declare
+`networks: [library]` plus a top-level
+
+```yaml
+networks:
+  library:
+    external: true
+    name: library
+```
+
+The `library` network is created once on the host
+(`docker network create --attachable --driver bridge library`) and
+is unmanaged by Coolify — never declare it without `external: true`,
+and never `docker network prune` it away. Coolify injects its own
+per-resource UUID network for Traefik routing and joins the proxy
+to `library` too, so domains work independently of inter-service
+traffic. The root `include:` file was deleted. Migration from the
+old single resource: create `library` first, deploy Kiwix as its
+own resource (brief stop/deploy swap — fixed `container_name`
+prevents co-running), then Recoll, then Quantum; delete the old
+resource last and confirm `library` survives.

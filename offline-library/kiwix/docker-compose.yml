@@ -12,3 +12,12 @@ services:
       - /mnt:/mnt:ro,rslave
     networks:
       - library
+
+# Shared external network, created once on the host:
+#   docker network create --attachable --driver bridge library
+# Coolify adds its own per-resource network for Traefik routing;
+# this one is only for inter-service traffic.
+networks:
+  library:
+    external: true
+    name: library

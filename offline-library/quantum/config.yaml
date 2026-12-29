@@ -1,0 +1,59 @@
+# FileBrowser Quantum config TEMPLATE — no secrets here.
+# Copy once to the SSD bind, then edit in place:
+#   cp quantum/config.yaml /home/manio/offline-library/state/filebrowser/config.yaml
+# OIDC client id/secret come from Coolify env
+# (FILEBROWSER_OIDC_CLIENT_ID / _SECRET) — intentionally absent here.
+# Replace every REPLACE_ME before first OIDC login.
+
+http:
+  port: 80
+  baseURL: "/"
+  externalUrl: "https://files.REPLACE_ME"   # share links only — NOT used for OIDC redirect
+  trustProxyHeaders: true
+  trustedProxies:
+    - "172.16.0.0/12"   # placeholder — tighten to Traefik's actual IP/CIDR
+
+server:
+  database:
+    path: /home/filebrowser/data/database.sqlite
+  cacheDir: /home/filebrowser/data/cache
+  sources:
+    - path: /mnt/media
+      name: media
+      config:
+        defaultEnabled: true
+        defaultUserScope: "/"
+        createUserDir: false
+        defaultPermissions:
+          view: true
+          download: true
+          modify: true
+          create: true
+          delete: true
+
+auth:
+  tokenExpirationHours: 12
+  methods:
+    password:
+      enabled: true            # bootstrap only — set false after OIDC login is verified
+      minLength: 5
+      signup: false
+    oidc:
+      enabled: true
+      # Authentik OIDC issuer — copy from the provider's
+      # /.well-known/openid-configuration `issuer` field (ends with /).
+      issuerUrl: "https://auth.REPLACE_ME/application/o/filebrowser-quantum/"
+      scopes: "openid profile email groups"
+      userIdentifier: "preferred_username"
+      groupsClaim: "groups"
+      adminGroup: "library-admins"
+      userGroups: ["library-users"]
+
+userDefaults:
+  account:
+    disableSettings: false
+    permissions:
+      admin: false
+      share: false
+      api: true          # REQUIRED for API token minting — set before first OIDC login
+      realtime: true
