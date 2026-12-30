@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Kiwix ZIM suite — en / pl / uk (uk, NOT ua). Verified against
 # https://lb.download.kiwix.org/zim/*/ listings, 2026-12-29.
-# Resumable (curl -C -). Re-running skips only files whose local size
-# matches the server Content-Length; partials are resumed, never
-# mistaken for complete. Budget: 128.0 GiB total. Do NOT add
-# wikipedia_en_all_maxi (121 GiB) or crashcourse_en_all (23 GiB)
-# on top of this list.
-set -euo pipefail
+# Resumable (curl -C -) and self-healing: a file is retried forever
+# with backoff until its size matches the server Content-Length.
+# curl -C - appends to the existing partial file; if a mirror ever
+# ignored the Range header, curl exits 33 and leaves the partial
+# untouched (verified) — it never restarts from zero.
+# Only permanent HTTP errors (404/410) abort the whole run.
+# Budget: 128.0 GiB total. Do NOT add wikipedia_en_all_maxi
+# (121 GiB) or crashcourse_en_all (23 GiB) on top of this list.
+set -uo pipefail
 DEST="${1:-/mnt/media/zim}"
 mkdir -p "$DEST"
 cd "$DEST"
@@ -47,27 +50,66 @@ FILES=(
   "gutenberg gutenberg_pl_all_2026-01.zim"           #  0.02 GiB
 )
 
-for entry in "${FILES[@]}"; do
-  cat="${entry%% *}"; file="${entry#* }"
-  url="$BASE/$cat/$file"
-  expected=""
-  if [ -f "$file" ]; then
-    # Only skip a complete file: local size must equal Content-Length.
-    expected=$(curl -sIL "$url" | grep -i '^content-length:' | tail -1 \
-               | tr -d '\r' | awk '{print $2}')
-    if [ -n "$expected" ] && [ "$(stat -c%s "$file")" = "$expected" ]; then
-      echo "SKIP (complete): $file"; continue
+local_size() { [ -f "$1" ] && wc -c < "$1" | tr -d ' ' || echo 0; }
+
+# Server Content-Length for $1 (last header wins across redirects).
+# Returns empty on failure; caller proceeds without a size check.
+expected_size() {
+  curl -fsIL --max-time 60 "$1" 2>/dev/null \
+    | grep -i '^content-length:' | tail -1 | tr -d '\r' | awk '{print $2}'
+}
+
+# Permanent-error probe for a --fail (rc 22) failure: returns the
+# final HTTP status code, empty on transport failure.
+http_status() {
+  curl -sL -o /dev/null -w '%{http_code}' --max-time 60 -I "$1" 2>/dev/null
+}
+
+download_one() {
+  local url="$1" file="$2" expected attempt=0 delay=10 rc status
+  local proto_args=()  # empty = HTTP/2 (default); --http1.1 after first rc 92
+  expected="$(expected_size "$url")"
+  while :; do
+    if [ -n "$expected" ] && [ "$(local_size "$file")" = "$expected" ]; then
+      echo "SKIP (complete): $file"; return 0
     fi
-    echo "RESUME (incomplete): $file (local $(stat -c%s "$file") bytes, expected ${expected:-unknown})"
-  fi
-  echo "==> $cat/$file"
-  if curl -L --fail --retry 5 --retry-delay 10 -C - -o "$file" "$url"; then
-    :
-  elif [ -n "$expected" ] && [ "$(stat -c%s "$file")" = "$expected" ]; then
-    echo "OK (already complete, server returned 416): $file"
-  else
-    echo "FAILED: $file — re-run the script to resume" >&2; exit 1
-  fi
+    attempt=$((attempt + 1))
+    echo "==> attempt $attempt: $file (local $(local_size "$file") bytes, expected ${expected:-unknown})"
+    curl "${proto_args[@]}" -L --fail --retry 3 --retry-delay 5 -C - -o "$file" "$url"
+    rc=$?
+    if [ $rc -eq 92 ] && [ ${#proto_args[@]} -eq 0 ]; then
+      echo "HTTP/2 stream error — falling back to HTTP/1.1 for the rest of this file" >&2
+      proto_args=(--http1.1)
+    fi
+    if [ $rc -eq 0 ]; then
+      if [ -n "$expected" ] && [ "$(local_size "$file")" != "$expected" ]; then
+        echo "WARNING: curl exited 0 but size mismatch — resuming" >&2
+      else
+        echo "OK: $file"; return 0
+      fi
+    elif [ $rc -eq 22 ]; then
+      # HTTP error. 416 (already complete) is fine; 404/410 is permanent.
+      if [ -n "$expected" ] && [ "$(local_size "$file")" = "$expected" ]; then
+        echo "OK (already complete, server returned 416): $file"; return 0
+      fi
+      status="$(http_status "$url")"
+      case "$status" in
+        404|410)
+          echo "FATAL: HTTP $status for $url — filename gone, fix FILES list" >&2
+          exit 1 ;;
+        *)
+          echo "HTTP error (status=${status:-unknown}, curl rc=$rc) — retrying in ${delay}s" >&2 ;;
+      esac
+    else
+      echo "curl rc=$rc (connection/transfer error) — retrying in ${delay}s" >&2
+    fi
+    sleep "$delay"
+    delay=$(( delay * 2 > 120 ? 120 : delay * 2 ))
+  done
+}
+
+for entry in "${FILES[@]}"; do
+  download_one "$BASE/${entry%% *}/${entry#* }" "${entry#* }"
 done
 
 echo "== done =="
