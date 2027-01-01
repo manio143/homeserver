@@ -8,6 +8,15 @@ services:
     image: gtstef/filebrowser:2.1.1-stable@sha256:a4b5a66f29307f288f38e418a0bf0ed0bd28b47f0993131339d84de07550022b
     expose:
       - "80"
+    # Cloudflare Tunnel terminates TLS and hands Traefik plain HTTP, so
+    # Traefik would forward X-Forwarded-Proto: http and Quantum (no
+    # redirect-URI override in 2.1.1) would build an http:// OIDC
+    # redirect_uri, mismatching Authentik's https registration (D24).
+    # Coolify scans traefik.http.middlewares.* labels from this file and
+    # attaches them to its generated router; this forces https upstream
+    # of Quantum. X-Forwarded-Host is already correct (files.<domain>).
+    labels:
+      - "traefik.http.middlewares.quantum-force-https.headers.customRequestHeaders.X-Forwarded-Proto=https"
     environment:
       FILEBROWSER_CONFIG: /home/filebrowser/data/config.yaml
       FILEBROWSER_DATABASE_PATH: /home/filebrowser/data/database.sqlite

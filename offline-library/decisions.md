@@ -222,3 +222,18 @@ not opaque: the handler returns JSON `{"status":500,"message":...}`
 `server.logging` to debug so the reason is visible in `docker logs`.
 `quantum/verify-oidc.sh <https-url>` checks the emitted `redirect_uri`
 and probes the callback (bogus state must yield 400, not 500).
+
+## D24 addendum — Cloudflare Tunnel means Traefik sees HTTP (2026-12-29)
+
+Public access is Cloudflare proxy over Tunnel: TLS ends at Cloudflare,
+the tunnel delivers plain HTTP to Traefik, so the Coolify domain is
+http and Traefik forwards `X-Forwarded-Proto: http`. Quantum then
+builds an `http://` OIDC redirect_uri and Authentik rejects it at token
+exchange (500 `failed to exchange token`). No Quantum config can fix
+the scheme. Fix: a `traefik.http.middlewares.quantum-force-https`
+headers label in `quantum/docker-compose.yml` forcing
+`X-Forwarded-Proto: https`. Coolify scans `traefik.http.middlewares.*`
+labels from the compose file and attaches them to its generated
+router (verified in Coolify `bootstrap/helpers/docker.php`). Only the
+proto header needs forcing; `X-Forwarded-Host` is already correct.
+Verify after redeploy with `quantum/verify-oidc.sh https://files.<domain>`.
