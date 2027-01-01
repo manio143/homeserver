@@ -16,8 +16,13 @@ docker logs "$C" --tail 40 2>&1 || true
 
 echo
 echo "== webui (in-container) =="
-docker exec "$C" curl -s -o /dev/null -w 'HTTP %{http_code} in %{time_total}s\n' http://127.0.0.1:8080/ \
+docker exec "$C" curl -s -o /dev/null -w 'GET / -> HTTP %{http_code} in %{time_total}s\n' http://127.0.0.1:8080/ \
   || echo "webui not answering yet (still indexing, or entrypoint died — see logs)"
+# A real search exercises rclconfig + the index (catches e.g. a bad
+# RECOLL_DATADIR, which 500s every request).
+docker exec "$C" curl -s 'http://127.0.0.1:8080/results?query=zebra' -o /dev/null \
+  -w 'GET /results?query=zebra -> HTTP %{http_code}\n' \
+  || echo "search probe failed"
 
 echo
 echo "== index on SSD =="

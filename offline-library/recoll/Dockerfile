@@ -1,8 +1,11 @@
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
+# RECOLL_DATADIR must NOT be set: in recoll 1.34 it is the installed
+# share dir (/usr/share/recoll, with examples/recoll.conf), not the
+# index dir. Unset, it auto-detects /usr/share/recoll. The index dir
+# is dbdir in recoll.conf.
 ENV DEBIAN_FRONTEND=noninteractive \
-    RECOLL_CONFDIR=/etc/recoll \
-    RECOLL_DATADIR=/var/lib/recoll
+    RECOLL_CONFDIR=/etc/recoll
 
 # recoll-webui pinned by commit; checksum computed 2026-12-29 from
 # the framagit archive (no checksum published upstream).
@@ -16,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       recoll=1.34.3-1 recollcmd=1.34.3-1 python3-recoll=1.34.3-1 \
       "python3-waitress=2.1.2-2*" poppler-utils antiword odt2txt unzip file \
       unrtf libimage-exiftool-perl python3-mutagen \
+    aspell=0.60.8-4* aspell-en=2020.12.07-0* \
       ca-certificates curl util-linux \
  && rm -rf /var/lib/apt/lists/*
 
@@ -30,7 +34,10 @@ RUN curl -fsSL "https://framagit.org/medoc92/recollwebui/-/archive/${WEBUI_COMMI
 
 COPY recoll.conf /etc/recoll/recoll.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh && chown 1000:1000 /etc/recoll/recoll.conf
+# recollindex writes support files (mimeview, missing, ptrans,
+# index.pid) into the confdir on first run, so the directory itself
+# must be writable by uid 1000 — not just the conf file.
+RUN chmod +x /usr/local/bin/entrypoint.sh && chown -R 1000:1000 /etc/recoll
 
 USER 1000:1000
 WORKDIR /opt/recoll-webui

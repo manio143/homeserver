@@ -9,8 +9,13 @@ services:
     image: offline-library/recoll:1.34.3-webui-3c33e601
     user: "1000:1000"
     environment:
+      # NOTE: do NOT set RECOLL_DATADIR here. In recoll 1.34 that env var
+      # points at the installed *share* dir (/usr/share/recoll, containing
+      # examples/recoll.conf), not the index dir — setting it to
+      # /var/lib/recoll makes every webui request 500 with
+      # "Can't open default/system recoll.conf". The index dir is set by
+      # dbdir in recoll.conf. Leave RECOLL_DATADIR unset: it auto-detects.
       RECOLL_CONFDIR: /etc/recoll
-      RECOLL_DATADIR: /var/lib/recoll
     volumes:
       - /mnt:/mnt:ro,rslave
       - /home/manio/offline-library/state/indexes/recoll:/var/lib/recoll:rw

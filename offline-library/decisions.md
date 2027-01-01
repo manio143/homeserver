@@ -237,3 +237,31 @@ labels from the compose file and attaches them to its generated
 router (verified in Coolify `bootstrap/helpers/docker.php`). Only the
 proto header needs forcing; `X-Forwarded-Host` is already correct.
 Verify after redeploy with `quantum/verify-oidc.sh https://files.<domain>`.
+
+## D25 — Recoll 1.34: RECOLL_DATADIR is the share dir, confdir must be writable (2026-12-29)
+
+Verified by running the image locally (build + fresh container + real
+search). Two independent bugs made Recoll look dead:
+
+1. `RECOLL_DATADIR` was set to `/var/lib/recoll` (the index dir) in the
+   Dockerfile `ENV` and the compose file. In recoll 1.34 that variable
+   is the installed **share** dir: `rclconfig.RclConfig` requires
+   `$RECOLL_DATADIR/examples/recoll.conf` and the C++ side fails the
+   same way. Every webui request 500s with "Can't open
+   default/system recoll.conf. Please set RECOLL_DATADIR". Fix: leave
+   it **unset** (auto-detects `/usr/share/recoll`); the index dir is
+   `dbdir` in `recoll.conf`. The entrypoint no longer references it
+   (renamed `DATADIR` → `INDEXDIR`).
+2. `/etc/recoll` was root-owned. `recollindex` writes support files
+   (`mimeview`, `missing`, `ptrans`, `index.pid`) into the confdir on
+   first run and fails with "No/bad mimeview" when it cannot. Fix:
+   `chown -R 1000:1000 /etc/recoll` in the Dockerfile.
+
+Also added `aspell` + `aspell-en` (wildcard pins) so
+`indexstemminglanguages = english` actually stems instead of warning.
+
+Local verification: HTTP 200 on `/` and `/results`, search for a
+planted word returns the right file via a named volume. (Bind mounts
+under macOS Docker Desktop return EIO to recoll's text handler —
+virtio-fs artifact only; the Linux server's autofs parent-bind of a
+real HDD is unaffected, same as Kiwix.)

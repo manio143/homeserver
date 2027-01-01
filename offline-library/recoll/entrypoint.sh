@@ -5,11 +5,14 @@
 # loop retries with -k.
 set -eu
 CONFDIR="${RECOLL_CONFDIR:-/etc/recoll}"
-DATADIR="${RECOLL_DATADIR:-/var/lib/recoll}"
+# Index (db) dir — set by dbdir in recoll.conf. NOT RECOLL_DATADIR:
+# that env var means the installed share dir (/usr/share/recoll) and
+# must stay unset.
+INDEXDIR="/var/lib/recoll"
 TOPDIR="/mnt/media"   # must match topdirs in recoll.conf
 WEBUI_DIR="/opt/recoll-webui"
 
-echo "[recoll] starting: confdir=$CONFDIR datadir=$DATADIR topdir=$TOPDIR"
+echo "[recoll] starting: confdir=$CONFDIR indexdir=$INDEXDIR topdir=$TOPDIR"
 echo "[recoll] $(date -Is) waiting for HDD at $TOPDIR (autofs, up to 300s)"
 
 # autofs mounts lazily on access to a child path, so probe by listing
@@ -42,16 +45,19 @@ hdd_mounted() {
 # (and purges docs for deleted files). -k retries previously failed
 # files, e.g. after adding a handler (unrtf, exiftool, mutagen).
 # First run: bare. Later restarts: -k so handler gaps get retried.
-if [ -n "$(ls -A "$DATADIR" 2>/dev/null || true)" ]; then
+if [ -n "$(ls -A "$INDEXDIR" 2>/dev/null || true)" ]; then
   echo "[recoll] $(date -Is) incremental update: recollindex -c $CONFDIR -k"
   index_args="-k"
 else
   echo "[recoll] $(date -Is) initial index: recollindex -c $CONFDIR"
   index_args=""
 fi
-if ! recollindex -c "$CONFDIR" $index_args; then
-  echo "[recoll] WARNING: recollindex failed (rc=$?) — starting webui anyway; periodic loop will retry with -k" >&2
-  echo "[recoll] hint: permission denied on $DATADIR? run on host: sudo chown -R 1000:1000 /home/manio/offline-library/state/indexes/recoll" >&2
+if recollindex -c "$CONFDIR" $index_args; then
+  :
+else
+  rc=$?
+  echo "[recoll] WARNING: recollindex failed (rc=$rc) — starting webui anyway; periodic loop will retry with -k" >&2
+  echo "[recoll] hint: permission denied on $INDEXDIR? run on host: sudo chown -R 1000:1000 /home/manio/offline-library/state/indexes/recoll" >&2
 fi
 
 # Keep the index fresh without restarts: reindex every 15 minutes.
