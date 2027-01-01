@@ -63,11 +63,20 @@ GET /<zimid>/search?pattern=<q>&format=xml
 
 ## FileBrowser Quantum — auth and tokens
 
-- OIDC config: `authentication.oidc` block in `config.yaml`
-  (`issuerUrl`, `clientId`, `clientSecret`, `callbackUrl`). Callback is
-  `https://files.<domain>/api/auth/oidc/callback` — do **not** derive
-  it from `http.externalUrl`. New OIDC users need a `sources` entry
-  (`path: /srv`, `defaultEnabled: true`) or they see nothing.
+- OIDC config (2.1.1-stable, verified against source):
+  `auth.methods.oidc` block in `config.yaml` (`issuerUrl`, `scopes`,
+  `userIdentifier`, `groupsClaim`, `adminGroup`, `userGroups`); `clientId`
+  / `clientSecret` come from `FILEBROWSER_OIDC_CLIENT_ID` / `_SECRET`
+  env. **No `callbackUrl` / redirect-URI override exists** — Quantum
+  builds `redirect_uri` per-request as
+  `<scheme>://<host><baseURL>api/auth/oidc/callback` from
+  `X-Forwarded-Proto` / `X-Forwarded-Host` (`http.trustProxyHeaders`).
+  Authentik must register exactly
+  `https://files.<domain>/api/auth/oidc/callback`; `http.externalUrl`
+  does not apply to OIDC. Callback errors return JSON
+  `{"status":500,"message":"..."}` and log the reason — see D24.
+  New OIDC users need a `sources` entry (`defaultEnabled: true`) or
+  they see nothing.
 - Mounts: config volume (SSD) + `/data/library/documents:/srv`
   read-write, `PUID`/`PGID` matching the HDD owner.
 - After OIDC login, Quantum mints its **own** HMAC JWT (cookie

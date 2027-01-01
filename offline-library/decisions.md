@@ -205,3 +205,20 @@ while verifying: `recoll.conf` used non-existent directives
 `skippedNames`, `dbdir`; entrypoint called the GUI binary with
 invented flags (`recoll -i/-U`) — now `recollindex [-k]`; added
 `unrtf`, `libimage-exiftool-perl`, `python3-mutagen` handlers.
+
+## D24 — Quantum OIDC: no redirect-URI override; https via forwarded headers (2026-12-29)
+
+`gtstef/filebrowser:2.1.1-stable` has no `callbackUrl`/redirect override
+(verified in `backend/pkg/settings/auth.go` + `backend/internal/web/oidc.go`).
+`OidcRedirectURL` is built per-request from `X-Forwarded-Proto` /
+`X-Forwarded-Host` when `http.trustProxyHeaders: true`, defaulting to
+https when a forwarded host is present. `http.externalUrl` is NOT used
+for OIDC. Fix is therefore proxy-side: Coolify/Traefik must send those
+headers (its default) and Authentik must register exactly
+`https://files.<domain>/api/auth/oidc/callback`. `trustedProxies` only
+affects client-IP resolution, not scheme/host trust. Callback 500s are
+not opaque: the handler returns JSON `{"status":500,"message":...}`
+(e.g. `failed to exchange token: ...`) and logs it — template now sets
+`server.logging` to debug so the reason is visible in `docker logs`.
+`quantum/verify-oidc.sh <https-url>` checks the emitted `redirect_uri`
+and probes the callback (bogus state must yield 400, not 500).

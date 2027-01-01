@@ -5,15 +5,34 @@
 # (FILEBROWSER_OIDC_CLIENT_ID / _SECRET) — intentionally absent here.
 # Replace every REPLACE_ME before first OIDC login.
 
+# OIDC redirect_uri: there is NO redirect-URI override in 2.1.1.
+# Quantum builds it per-request as
+#   <scheme>://<host><baseURL>api/auth/oidc/callback
+# from X-Forwarded-Proto / X-Forwarded-Host (trustProxyHeaders). With
+# X-Forwarded-Host present it defaults to https even if the proto header
+# is missing. externalUrl does NOT apply to OIDC. Register exactly
+#   https://files.<domain>/api/auth/oidc/callback
+# in Authentik (D24). Verify with: quantum/verify-oidc.sh https://files.<domain>
+# Callback failures log the reason (e.g. "failed to exchange token: ...")
+# and return it as JSON {"status":500,"message":"..."} — see server.logging.
 http:
   port: 80
   baseURL: "/"
   externalUrl: "https://files.REPLACE_ME"   # share links only — NOT used for OIDC redirect
   trustProxyHeaders: true
   trustedProxies:
-    - "172.16.0.0/12"   # placeholder — tighten to Traefik's actual IP/CIDR
+    # Only affects client-IP resolution (rate limits / activity logs) in
+    # 2.1.1 — scheme/host trust is header-based. Tighten to Traefik's
+    # actual IP/CIDR, e.g. from: docker inspect <traefik-container>.
+    - "172.16.0.0/12"
 
 server:
+  logging:
+    # debug so OIDC callback failures (token exchange / userinfo) are
+    # visible in `docker logs offline-library-quantum` instead of a bare 500.
+    - levels: "info|warning|error|debug"
+      apiLevels: "info|warning|error"
+      output: "stdout"
   database:
     path: /home/filebrowser/data/database.sqlite
   cacheDir: /home/filebrowser/data/cache

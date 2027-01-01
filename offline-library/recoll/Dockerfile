@@ -9,14 +9,17 @@ ENV DEBIAN_FRONTEND=noninteractive \
 ARG WEBUI_COMMIT=3c33e6010162eee8293dd368f30d60d786a1db03
 ARG WEBUI_SHA256=e9393d25304eadaf5c710cc53d6bc44b003147a49a20aa93d7c33caf9b0c7f8d
 
+# python3-waitress pinned to the 2.1.2-2 series with a wildcard: the exact
+# 2.1.2-2 build was superseded by the bookworm security update
+# 2.1.2-2+deb12u1, so an exact pin now fails apt-get with exit 100.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       recoll=1.34.3-1 recollcmd=1.34.3-1 python3-recoll=1.34.3-1 \
-      python3-waitress=2.1.2-2 poppler-utils antiword odt2txt unzip file \
+      "python3-waitress=2.1.2-2*" poppler-utils antiword odt2txt unzip file \
       unrtf libimage-exiftool-perl python3-mutagen \
       ca-certificates curl util-linux \
  && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --uid 1000 --gid 1000 --create-home --home-dir /home/recoll recoll \
+RUN groupadd --gid 1000 recoll && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/recoll recoll \
  && mkdir -p /etc/recoll /var/lib/recoll /opt/recoll-webui \
  && chown -R 1000:1000 /var/lib/recoll /home/recoll
 
