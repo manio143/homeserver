@@ -16,6 +16,14 @@ services:
       - /home/manio/offline-library/state/indexes/recoll:/var/lib/recoll:rw
     expose:
       - "8080"
+    healthcheck:
+      # Webui only starts after the initial index, which on a cold
+      # 2 TB HDD can take a while — start_period must cover that.
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 900s
     restart: unless-stopped
     networks:
       - library
