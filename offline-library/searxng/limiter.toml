@@ -1,0 +1,64 @@
+# Bot detection / rate limiting config for SearXNG (schema: searx/limiter.toml).
+# Bind-mounted next to settings.yml at /etc/searxng/limiter.toml.
+# Only consulted when server.limiter (or public_instance) is true AND a
+# Valkey backend is reachable (see settings.yml); without Valkey the
+# limiter logs an error and does not install at all.
+#
+# Layout assumptions (home server):
+#   Cloudflare Tunnel -> Traefik -> searxng, plain HTTP over docker
+#   networks. Traefik/cloudflared connect from 172.16.0.0/12 (docker
+#   networks) or from the LAN (cloudflared on the host). SearXNG's
+#   ProxyFix (searx/botdetection/trusted_proxies.py) only honours
+#   X-Forwarded-For / X-Real-IP from trusted_proxies — ranges missing
+#   here make every request look like it comes from the proxy IP, which
+#   then shares one rate-limit bucket.
+
+[botdetection]
+
+# The prefix defines the number of leading bits compared to decide whether
+# an address is part of a (client) network.
+ipv4_prefix = 32
+ipv6_prefix = 48
+
+# If the request IP is in trusted_proxies, the client IP is taken from
+# X-Forwarded-For / X-Real-IP instead.
+trusted_proxies = [
+  '127.0.0.0/8',
+  '::1',
+  '172.16.0.0/12',   # docker bridge networks (Traefik / cloudflared containers)
+  '192.168.0.0/16',  # home LAN (cloudflared on host / direct LAN access) — adjust to your LAN
+]
+
+[botdetection.ip_limit]
+
+# NOTE: the limits are hardcoded in searx/botdetection/ip_limit.py:
+#   burst 15 req / 20 s per IP, long 150 req / 600 s per IP, and
+#   non-HTML requests (format=json/csv/rss) capped at 4 req / HOUR per IP.
+# The MCP gateway consuming the JSON API will hit the 4/hour cap — add its
+# IP (or its docker subnet) to pass_ip below, or keep it under 4/hour.
+
+# To get unlimited access in a local network, by default link-local addresses
+# (networks) are not monitored by the ip_limit
+filter_link_local = false
+
+# activate link_token method in the ip_limit method
+link_token = false
+
+[botdetection.ip_lists]
+
+# The pass list has priority over all other methods: a listed IP bypasses
+# the User-Agent check (curl & friends are blocked by default), the
+# Accept-header check on /search, and all rate limits.
+
+block_ip = [
+]
+
+pass_ip = [
+  # '127.0.0.0/8',        # in-container probes (check.sh) — see limiter.py /healthz exemption
+  # '192.168.0.0/16',     # whole home LAN — unlimited (adjust to your LAN)
+  # '172.16.0.0/12',      # docker networks — e.g. an MCP gateway container
+]
+
+# Activate passlist of (hardcoded) IPs from the SearXNG organization,
+# e.g. `check.searx.space`.
+pass_searxng_org = true

@@ -1,0 +1,96 @@
+# SearXNG — meta-search front end for the offline library (search.<domain>).
+# Deployed as its own Coolify compose resource (see docker-compose.yml);
+# this file is bind-mounted to /etc/searxng/settings.yml, which is what the
+# image loads ($__SEARXNG_SETTINGS_PATH). Because the file exists, the
+# entrypoint's "generate settings.yml with a random secret" path never runs.
+#
+# Precedence (searx/settings_defaults.py): an env var named in the schema
+# overrides the value in this file at load time — notably
+# SEARXNG_SECRET -> server.secret_key and SEARXNG_BASE_URL -> server.base_url.
+#
+# Before first boot:
+#   1. Set SEARXNG_SECRET in the Coolify Environment tab (the compose file
+#      wires it through; generate one with: head -c 24 /dev/urandom | base64).
+#   2. Replace the REPLACE_ME placeholders below (or override via env).
+
+use_default_settings: true
+# NOTE: keeps every upstream default engine enabled. For an offline-library
+# instance you probably want to prune web engines later, e.g.
+#   use_default_settings:
+#     engines:
+#       remove: [google, bing, duckduckgo, ...]   # or keep_only: [...]
+# Engines merge by `name` (searx/settings_loader.py update_settings()).
+
+search:
+  # Default settings enable [html] only; the MCP gateway and check.sh
+  # consume the JSON API, and csv/rss are cheap to expose on a home instance.
+  formats:
+    - html
+    - json
+    - csv
+    - rss
+
+server:
+  # Placeholder on purpose: the real value is injected at runtime via the
+  # SEARXNG_SECRET env var (Coolify Environment tab), which overrides this
+  # file. If a running instance still has this placeholder, no env var was
+  # set — fix it before exposing the instance.
+  secret_key: "REPLACE_ME"
+
+  # Public URL of this instance; generated links are built from it
+  # (searx/flaskfix.py ReverseProxyPathFix prefers base_url over
+  # X-Forwarded-Host / X-Script-Name). Must be the public origin, not the
+  # container port. Overridable via SEARXNG_BASE_URL.
+  base_url: "https://search.REPLACE_ME/"
+  # Bot detection / rate limiting. Requires the Valkey backend below:
+  # without a reachable Valkey, searx/limiter.py logs an error and the
+  # limiter silently does NOT install. docker-compose.yml ships a `valkey`
+  # service for exactly this reason. To run without Valkey, set to false.
+  limiter: true
+  # public_instance stays false (default): it would additionally force
+  # link_token enforcement and hard-exit the app when Valkey is missing.
+  # image_proxy stays false (default): no image engines in scope; the
+  # recoll engine returns file links only.
+
+# NOTE: the wikipedia, wikidata and openstreetmap engines refuse to
+# register without a contact URL (searx/engines/wikipedia.py:142 etc.).
+# If you want those engines, uncomment and set a real contact address
+# (env equivalent: SEARXNG_CONTACT_URL):
+#general:
+#  contact_url: "https://search.REPLACE_ME/contact"
+
+# Limiter storage — service name `valkey` on the shared `library` network
+# (see docker-compose.yml). No auth: internal network only.
+# Env equivalent: SEARXNG_VALKEY_URL.
+valkey:
+  url: "valkey://valkey:6379/0"
+
+engines:
+  # Recoll full-text index over /mnt/media (see ../recoll/).
+  # recoll-webui returns absolute file:// URLs; this engine rewrites the
+  # literal prefix "file://" + mount_prefix -> dl_prefix in every result
+  # URL (searx/engines/recoll.py response()). Therefore:
+  #   mount_prefix must equal recoll's topdirs (/mnt/media), and
+  #   dl_prefix must be the public origin whose paths mirror /mnt/media —
+  #   Quantum (files.<domain>) serves /mnt/media at its root, so a hit on
+  #   /mnt/media/documents/x.pdf becomes https://files.<domain>/documents/x.pdf.
+  - name: recoll library
+    engine: recoll
+    base_url: http://recoll:8080    # recoll service on the `library` network
+    mount_prefix: /mnt/media
+    dl_prefix: https://files.REPLACE_ME
+    search_dir: ""                  # "" = search the whole indexed tree
+    timeout: 30.0
+    # REQUIRED: searx builds a per-engine HTTP network from ENGINE_DEFAULT_ARGS
+    # (searx/engines/__init__.py: "enable_http": False) and searx/network's
+    # initialize() gives every engine network enable_http=False unless the
+    # engine sets it; with enable_http off, curl_cffi restricts protocols to
+    # https (searx/network/client.py: PROTOCOLS_STR="https") and the plain
+    # http://recoll:8080 request fails with InvalidSchema/UNSUPPORTED_PROTOCOL.
+    enable_http: true
+    # "general" matters: anonymous/API queries with no categories parameter
+    # fall back to the 'general' category only (searx/webadapter.py
+    # get_selected_categories), so a files-only engine is never queried by
+    # a default search. "files" keeps it on the Files tab as well.
+    categories: [general, files]
+    shortcut: libr

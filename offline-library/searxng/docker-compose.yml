@@ -1,0 +1,73 @@
+# SearXNG — meta-search front end (search.<domain>) + Valkey for the limiter.
+# Separate Coolify resource; shared external `library` network only.
+# Coolify generates the Traefik router from `expose` — no hand-written
+# router labels here (contrast ../quantum, which needs one middleware for
+# the OIDC redirect-URI issue; SearXNG has no such problem).
+#
+# Before first boot, set in this resource's Coolify Environment tab:
+#   SEARXNG_SECRET   (generate: head -c 24 /dev/urandom | base64)
+# and replace the REPLACE_ME placeholders in settings.yml (base_url,
+# dl_prefix) / limiter.toml trusted_proxies if the LAN differs.
+services:
+  searxng:
+    container_name: offline-library-searxng
+    image: searxng/searxng:2027.1.1-d2cb973ba@sha256:2ed146987413cda5e82eda3406d5d4e037a5adb2b7b8ab6d43a116761412c3b1
+    # Image runs as root; /etc/searxng and /var/cache/searxng are already
+    # searxng:searxng (uid/gid 977) in the image, so the entrypoint's
+    # ownership check passes without touching host files. No `user:` needed.
+    expose:
+      - "8080"
+    environment:
+      # Real value set in this resource's Coolify Environment tab — never in
+      # the repo. Overrides server.secret_key in settings.yml at load time
+      # (searx/settings_defaults.py SCHEMA: SEARXNG_SECRET — note: NOT
+      # SEARXNG_SECRET_KEY).
+      SEARXNG_SECRET: ${SEARXNG_SECRET}
+    volumes:
+      # Config lives in this repo directory; the image loads
+      # $SEARXNG_SETTINGS_PATH=/etc/searxng/settings.yml and looks for
+      # limiter.toml next to it. File mounts (not the directory) keep
+      # check.sh & friends out of the container.
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+      - ./limiter.toml:/etc/searxng/limiter.toml:ro
+      # Nothing in the app writes here (only the entrypoint ownership
+      # check), but the image declares it a VOLUME — bind it explicitly so
+      # container recreation doesn't accumulate anonymous volumes.
+      - /home/manio/offline-library/state/searxng:/var/cache/searxng:rw
+    healthcheck:
+      # No curl in the image. /healthz is exempt from the limiter
+      # (searx/limiter.py filter_request), so this works with limiter on.
+      test: ["CMD", "/usr/local/searxng/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - library
+
+  # Rate-limit / bot-detection backend. server.limiter=true is a silent
+  # no-op without it (searx/limiter.py logs an error and skips installing
+  # the limiter). Holds only ephemeral counters — no volume, no auth, no
+  # exposed ports.
+  valkey:
+    container_name: offline-library-valkey
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - library
+
+# Shared external network, created once on the host:
+#   docker network create --attachable --driver bridge library
+# Coolify adds its own per-resource network for Traefik routing;
+# this one is only for inter-service traffic.
+networks:
+  library:
+    external: true
+    name: library

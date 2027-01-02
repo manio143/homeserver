@@ -265,3 +265,36 @@ planted word returns the right file via a named volume. (Bind mounts
 under macOS Docker Desktop return EIO to recoll's text handler —
 virtio-fs artifact only; the Linux server's autofs parent-bind of a
 real HDD is unaffected, same as Kiwix.)
+
+## D26 — SearXNG: enable_http, general category, SEARXNG_SECRET, limiter needs Valkey (2026-12-29)
+
+Verified against pinned `searxng/searxng:2027.1.1-d2cb973ba`
+(index digest `sha256:2ed14698…`), with a live local end-to-end test
+(recoll-webui + SearXNG + Valkey on a throwaway network: JSON search
+returned a recoll hit rewritten to `https://files.REPLACE_ME/...`).
+
+- **recoll engine needs `enable_http: true`**: `searx/engines/__init__.py`
+  defaults every engine to `enable_http: False`, so curl restricts
+  protocols to https and plain-HTTP `http://recoll:8080` dies with
+  `InvalidSchema`. The per-engine key is honored via
+  `update_engine_attributes` setattr.
+- **`categories: [general, files]`**: anonymous/API queries without a
+  `categories` param fall back to `['general']` only
+  (`webadapter.get_selected_categories`); a `files`-only engine would
+  never be queried by a default search.
+- **`dl_prefix` semantics resolved** (`engines/recoll.py response()`):
+  literal string replace of `"file://" + mount_prefix` → `dl_prefix` in
+  each result URL. `mount_prefix` = Recoll's `topdirs` (`/mnt/media`);
+  Quantum serves `/mnt/media` at its root, so links resolve.
+- **`SEARXNG_SECRET` (not `SEARXNG_SECRET_KEY`)** overrides
+  `server.secret_key` at load (`settings_defaults.py` SCHEMA); same
+  pattern as `SEARXNG_BASE_URL` / `SEARXNG_VALKEY_URL`. Compose wires
+  it from the Coolify Environment tab; `settings.yml` keeps a loud
+  `REPLACE_ME` placeholder.
+- **`limiter: true` is a silent no-op without Valkey** (`limiter.py`).
+  Compose ships a pinned `valkey` service. JSON API is capped at
+  4 req/hour/IP by `ip_limit` — monitoring should use `/healthz`/html
+  or add the caller to `pass_ip`.
+- Settings/limiter are bind-mounted read-only from the repo
+  directory (`./settings.yml`, `./limiter.toml`) to
+  `/etc/searxng/`; cache bind to SSD `state/searxng`.
