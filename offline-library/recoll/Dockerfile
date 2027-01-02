@@ -20,11 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       "python3-waitress=2.1.2-2*" poppler-utils antiword odt2txt unzip file \
       unrtf libimage-exiftool-perl python3-mutagen \
     aspell=0.60.8-4* aspell-en=2020.12.07-0* \
+      python3-lxml=4.9.2-1* \
       ca-certificates curl util-linux \
  && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 1000 recoll && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/recoll recoll \
- && mkdir -p /etc/recoll /var/lib/recoll /opt/recoll-webui \
+ && mkdir -p /etc/recoll /var/lib/recoll /opt/recoll-webui /home/recoll/.config \
  && chown -R 1000:1000 /var/lib/recoll /home/recoll
 
 RUN curl -fsSL "https://framagit.org/medoc92/recollwebui/-/archive/${WEBUI_COMMIT}/recollwebui-${WEBUI_COMMIT}.tar.gz" -o /tmp/webui.tar.gz \
